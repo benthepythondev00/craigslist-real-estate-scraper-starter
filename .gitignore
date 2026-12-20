@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+*.csv
+!clay/sample-markets.csv
+.env

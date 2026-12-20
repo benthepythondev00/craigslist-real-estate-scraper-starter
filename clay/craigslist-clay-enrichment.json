@@ -1,0 +1,89 @@
+{
+  "name": "Craigslist FSBO and Rental Listings (Clay HTTP API Enrichment)",
+  "version": "1.0.0",
+  "actor": "benthepythondev/craigslist-real-estate-scraper",
+  "actorUrl": "https://apify.com/benthepythondev/craigslist-real-estate-scraper",
+  "auth": {
+    "clayAccountType": "HTTP API (Headers)",
+    "headerName": "Authorization",
+    "headerValueTemplate": "Bearer YOUR_APIFY_TOKEN",
+    "tokenDocsUrl": "https://console.apify.com/settings/integrations"
+  },
+  "templates": {
+    "marketListingSearch": {
+      "title": "Enrich a US market row with live Craigslist real estate listings",
+      "method": "POST",
+      "endpoint": "https://api.apify.com/v2/acts/benthepythondev~craigslist-real-estate-scraper/run-sync-get-dataset-items?memory=512&timeout=120&maxTotalChargeUsd=0.30",
+      "headers": {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      "body": {
+        "mode": "search",
+        "city": "{{city}}",
+        "category": "{{category}}",
+        "listingType": "{{listing_type}}",
+        "maxListings": 10,
+        "includePhotos": false,
+        "includeContactInfo": true,
+        "includeLeadScore": true
+      },
+      "removeEmptyFields": true,
+      "fieldPaths": [
+        "0.post_id",
+        "0.url",
+        "0.title",
+        "0.price",
+        "0.bedrooms",
+        "0.bathrooms",
+        "0.sqft",
+        "0.neighborhood",
+        "0.location",
+        "0.by_owner",
+        "0.lead_score",
+        "0.priceVsMedianPct",
+        "0.possibleScam",
+        "0.contactObfuscated",
+        "0.posting_date"
+      ],
+      "notes": "Index 0 picks the first of up to 10 returned listings. Use Clay Write to Other Table on the full array to expand every listing into its own row. Invalid input and empty searches charge $0 in item fees."
+    },
+    "directUrlLookup": {
+      "title": "Enrich a Craigslist listing URL row with fresh price, lead score and removed status",
+      "method": "POST",
+      "endpoint": "https://api.apify.com/v2/acts/benthepythondev~craigslist-real-estate-scraper/run-sync-get-dataset-items?memory=512&timeout=120&maxTotalChargeUsd=0.05",
+      "headers": {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      "body": {
+        "mode": "direct_urls",
+        "listingUrls": [
+          "{{craigslist_url}}"
+        ],
+        "maxListings": 1,
+        "includePhotos": false,
+        "includeContactInfo": true,
+        "includeLeadScore": true
+      },
+      "removeEmptyFields": true,
+      "fieldPaths": [
+        "0.post_id",
+        "0.url",
+        "0.title",
+        "0.price",
+        "0.bedrooms",
+        "0.bathrooms",
+        "0.sqft",
+        "0.neighborhood",
+        "0.by_owner",
+        "0.lead_score",
+        "0.isDeleted",
+        "0.contactObfuscated",
+        "0.phone_numbers",
+        "0.emails"
+      ],
+      "notes": "Checks a tracked listing and returns isDeleted true when the post is gone. Removed rows also include removedReason: deleted, expired, flagged or not_found."
+    }
+  }
+}

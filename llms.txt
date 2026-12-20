@@ -1,0 +1,41 @@
+# Craigslist Real Estate Scraper Starter
+
+> Zero-dependency Python and Node.js CLIs plus an importable n8n monitor workflow and Clay HTTP enrichment templates for the Craigslist Real Estate Scraper Apify Actor. Extracts FSBO homes, rentals, rooms, sublets and vacation listings with lead scores, neighborhood rent-vs-median benchmarks, scam flags and stateful new-listing and price-drop monitoring.
+
+## Quick facts
+
+- Product: https://apify.com/benthepythondev/craigslist-real-estate-scraper
+- OpenAPI: https://apify.com/benthepythondev/craigslist-real-estate-scraper/api/openapi
+- Batch endpoint: POST https://api.apify.com/v2/acts/benthepythondev~craigslist-real-estate-scraper/run-sync-get-dataset-items (no Standby endpoint)
+- Auth: Authorization: Bearer $APIFY_TOKEN (token at https://console.apify.com/settings/integrations)
+- Price on 2026-12-20: Free $0.010 per listing ($10.00 per 1,000), Bronze $0.009, Silver $0.0085, Gold+ $0.007 ($7.00 per 1,000); Actor Start $0.00005 Free and $0.000035 Gold+ per GB (minimum one event)
+- Modes: search (city, category, filters) and direct_urls (tracked listing URLs with removed-posting check)
+- Categories: apa (apartments), roo (rooms), rea (real estate for sale), sub (sublets), vac (vacation)
+- Listing types: all, owner, dealer. Exact by-owner filter for rea; wording heuristic for the other categories
+- Monitor mode: onlyNew true plus trackPriceDrops true, monitorId and seedOnly true on the first run; quiet runs emit 0 rows and charge $0 item fees
+- Lead score: fixed 0 to 100 formula using by_owner, photos and contact availability, price and size, and detail completeness
+- Price benchmark: priceVsMedianPct and possibleScam require at least 5 comparable listings in the same neighborhood and bedroom group
+
+## Files
+
+- python/fetch_craigslist.py: Python 3.9+ CLI, zero dependencies, search, monitor and direct modes
+- node/fetch_craigslist.mjs: Node.js 18+ ESM CLI, zero dependencies
+- n8n/craigslist-fsbo-monitor.json: hourly stateful monitor with digest and email
+- clay/craigslist-clay-enrichment.json: Clay HTTP API presets for market search and direct listing lookup
+- clay/CLAY-ENRICHMENT-GUIDE.md: Clay setup steps and field mapping
+- examples/sample-input.json, examples/sample-output.json: live FSBO search run from 2026-12-20
+- tests/test_starter.py: offline tests for request builders, Clay field paths, n8n code and both CLIs
+
+## Example input
+
+{"mode":"search","city":"sfbay","category":"rea","listingType":"owner","minPrice":200000,"maxPrice":900000,"minBedrooms":2,"maxListings":2,"includeLeadScore":true,"includePhotos":false}
+
+## Output fields
+
+url, source, scraped_at, post_id, title, price, body, bedrooms, bathrooms, sqft, location, neighborhood, latitude, longitude, posting_date, attributes, reply_link, by_owner, housing_type, isDeleted, contact_available, phone_numbers, emails, contactObfuscated, lead_score, medianGroup, medianGroupPrice, medianSampleSize, priceVsMedianPct, possibleScam. Monitor runs add changeType (new or price_drop), previousPrice, priceDropAmount, priceDropPct, monitorId and firstSeenAt. Removed tracked postings add isDeleted true and removedReason.
+
+## Example commands
+
+python3 python/fetch_craigslist.py --city sfbay --category rea --listing-type owner --min-price 200000 --max-price 900000 --min-bedrooms 2 --max-listings 5 --csv-out fsbo.csv
+python3 python/fetch_craigslist.py --mode monitor --city sfbay --category apa --max-price 4000 --monitor-id sfbay-2br-rentals --seed-only
+node node/fetch_craigslist.mjs --mode direct --urls "https://sfbay.craigslist.org/sfc/apa/d/example/7831089144.html"

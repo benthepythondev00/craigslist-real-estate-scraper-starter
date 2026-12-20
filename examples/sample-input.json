@@ -1,0 +1,12 @@
+{
+  "mode": "search",
+  "city": "sfbay",
+  "category": "rea",
+  "listingType": "owner",
+  "minPrice": 200000,
+  "maxPrice": 900000,
+  "minBedrooms": 2,
+  "maxListings": 2,
+  "includeLeadScore": true,
+  "includePhotos": false
+}

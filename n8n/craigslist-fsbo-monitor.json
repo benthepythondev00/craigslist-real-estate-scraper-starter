@@ -1,0 +1,186 @@
+{
+  "name": "Hourly new Craigslist FSBO listings and price drops with Apify",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "craigslist-schedule",
+      "name": "Hourly schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -620,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/benthepythondev~craigslist-real-estate-scraper/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "{\"mode\":\"search\",\"city\":\"sfbay\",\"category\":\"rea\",\"listingType\":\"owner\",\"minPrice\":200000,\"maxPrice\":900000,\"minBedrooms\":2,\"maxListings\":50,\"includePhotos\":false,\"includeContactInfo\":true,\"includeLeadScore\":true,\"onlyNew\":true,\"trackPriceDrops\":true,\"monitorId\":\"sfbay-fsbo-under-900k\",\"seedOnly\":true}",
+        "options": {
+          "timeout": 300000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "memory",
+              "value": "512"
+            },
+            {
+              "name": "timeout",
+              "value": "240"
+            },
+            {
+              "name": "maxTotalChargeUsd",
+              "value": "0.75"
+            }
+          ]
+        }
+      },
+      "id": "craigslist-apify",
+      "name": "Run Craigslist Scraper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -360,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.all().map(item => item.json);\nconst rows = input.length === 1 && Array.isArray(input[0]) ? input[0] : input;\nif (rows.length === 0) return [];\nconst allowed = new Set(['new', 'price_drop']);\nconst changes = rows.filter(row => row && typeof row === 'object' && row.url && allowed.has(row.changeType));\nif (changes.length === 0) return [];\nconst sorted = [...changes].sort((a, b) => Number(b.lead_score || 0) - Number(a.lead_score || 0));\nconst newCount = sorted.filter(row => row.changeType === 'new').length;\nconst dropCount = sorted.length - newCount;\nconst subject = `Craigslist FSBO: ${sorted.length} ${sorted.length === 1 ? 'change' : 'changes'} (${newCount} new, ${dropCount} price ${dropCount === 1 ? 'drop' : 'drops'})`;\nconst lines = sorted.map((row, index) => {\n  const price = row.price ? `$${Number(row.price).toLocaleString('en-US')}` : 'Price unavailable';\n  const delta = row.changeType === 'price_drop' && row.previousPrice\n    ? ` (was $${Number(row.previousPrice).toLocaleString('en-US')}, -${row.priceDropPct || 0}%)`\n    : '';\n  const beds = row.bedrooms !== null && row.bedrooms !== undefined ? `${row.bedrooms} bed` : 'beds n/a';\n  const score = row.lead_score !== null && row.lead_score !== undefined ? `lead ${row.lead_score}` : 'no score';\n  const label = row.changeType === 'price_drop' ? 'price drop' : 'new';\n  return `${index + 1}. ${label}: ${price}${delta} | ${beds} | ${score}\\n${row.title}\\n${row.neighborhood || row.location || row.city || ''}\\n${row.url}`;\n});\nreturn [{ json: { count: sorted.length, newCount, dropCount, subject, digest: lines.join('\\n\\n') } }];"
+      },
+      "id": "craigslist-digest",
+      "name": "Build change digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/actors/apify~send-mail/runs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ to: 'you@example.com', subject: $json.subject, text: $json.digest, isMock: false }) }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "memory",
+              "value": "256"
+            },
+            {
+              "name": "timeout",
+              "value": "60"
+            },
+            {
+              "name": "waitForFinish",
+              "value": "60"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "craigslist-email",
+      "name": "Email change digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        160,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const run = $input.first().json.data;\nif (run?.status !== 'SUCCEEDED') throw new Error(`Email Actor ${run?.id || '(missing ID)'}: ${run?.status || 'missing status'}. Inspect its run before retrying to avoid duplicate email.`);\nreturn [{ json: { emailRunId: run.id, status: run.status } }];"
+      },
+      "id": "craigslist-email-status",
+      "name": "Check email run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Hourly schedule": {
+      "main": [
+        [
+          {
+            "node": "Run Craigslist Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Craigslist Scraper": {
+      "main": [
+        [
+          {
+            "node": "Build change digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build change digest": {
+      "main": [
+        [
+          {
+            "node": "Email change digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email change digest": {
+      "main": [
+        [
+          {
+            "node": "Check email run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "craigslist-fsbo-monitor-v1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
